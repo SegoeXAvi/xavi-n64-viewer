@@ -70,7 +70,8 @@ jobs:
           mesh.apply_scale(scale)
 
           if len(mesh.faces) > 3500:
-              mesh = mesh.simplify_quadric_decimation(3500)
+              reduction = 1.0 - (3500.0 / len(mesh.faces))
+              mesh = mesh.simplify_quadric_decimation(reduction)
 
           mesh.export("xavi_opt.glb")
           EOF
