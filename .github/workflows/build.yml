@@ -7,17 +7,37 @@ on:
 jobs:
   build-rom:
     runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/dragonminded/libdragon:preview
+
+    env:
+      N64_INST: /opt/libdragon
 
     steps:
       - name: Repository ophalen
         uses: actions/checkout@v4
 
-      - name: Python 3D-optimalisatie installeren
+      - name: Systeempakketten en Python 3D-tools installeren
         run: |
-          apt-get update && apt-get install -y python3 python3-pip
-          pip3 install --break-system-packages trimesh pillow numpy fast-simplification
+          sudo apt-get update
+          sudo apt-get install -y build-essential git libpng-dev texinfo libgmp-dev libmpfr-dev libmpc-dev wget curl unzip python3-pip cmake patch
+          pip3 install trimesh pillow numpy fast-simplification
+
+      - name: Libdragon toolchain cachen
+        id: cache-libdragon
+        uses: actions/cache@v4
+        with:
+          path: /opt/libdragon
+          key: libdragon-preview-toolchain-v1
+
+      - name: Libdragon & MIPS64 toolchain installeren
+        if: steps.cache-libdragon.outputs.cache-hit != 'true'
+        run: |
+          sudo mkdir -p /opt/libdragon
+          sudo chown -R $USER:$USER /opt/libdragon
+          git clone -b preview https://github.com /tmp/libdragon
+          cd /tmp/libdragon/tools
+          ./build-toolchain.sh
+          cd /tmp/libdragon
+          ./build.sh
 
       - name: 3D-model optimaliseren voor N64
         run: |
@@ -78,7 +98,6 @@ jobs:
                   joypad_poll();
                   joypad_inputs_t pad = joypad_get_inputs(JOYPAD_PORT_1);
 
-                  // C-knoppen verplaatsen het model
                   if (pad.btn.c_left)  model_x -= 0.06f;
                   if (pad.btn.c_right) model_x += 0.06f;
                   if (pad.btn.c_up)    model_z -= 0.06f;
@@ -86,7 +105,6 @@ jobs:
                   if (pad.btn.z)       model_y -= 0.06f;
                   if (pad.btn.r)       model_y += 0.06f;
 
-                  // Joystick draait de camera
                   if (abs(pad.stick_x) > 8) cam_yaw += pad.stick_x * 0.035f;
                   if (abs(pad.stick_y) > 8) cam_pitch += pad.stick_y * 0.035f;
                   if (cam_pitch > 85.0f) cam_pitch = 85.0f;
@@ -149,7 +167,9 @@ jobs:
           EOF
 
       - name: ROM compileren
-        run: make -j$(nproc)
+        run: |
+          export PATH="$PATH:$N64_INST/bin"
+          make -j$(nproc)
 
       - name: Kant-en-klare N64 ROM uploaden
         uses: actions/upload-artifact@v4
