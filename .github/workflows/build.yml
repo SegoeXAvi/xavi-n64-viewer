@@ -28,7 +28,7 @@ jobs:
           path: /opt/libdragon
           key: libdragon-preview-toolchain-v1
 
-            - name: Libdragon ophalen
+      - name: Libdragon ophalen
         if: steps.cache-libdragon.outputs.cache-hit != 'true'
         uses: actions/checkout@v4
         with:
@@ -45,8 +45,6 @@ jobs:
           ./build-toolchain.sh
           cd ..
           ./build.sh
-
-
 
       - name: 3D-model optimaliseren voor N64
         run: |
