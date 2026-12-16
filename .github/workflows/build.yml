@@ -28,18 +28,25 @@ jobs:
           path: /opt/libdragon
           key: libdragon-preview-toolchain-v1
 
-      - name: Libdragon & MIPS64 toolchain installeren
+            - name: Libdragon ophalen
+        if: steps.cache-libdragon.outputs.cache-hit != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: DragonMinded/libdragon
+          ref: preview
+          path: libdragon-src
+
+      - name: Libdragon & MIPS64 toolchain compileren
         if: steps.cache-libdragon.outputs.cache-hit != 'true'
         run: |
           sudo mkdir -p /opt/libdragon
           sudo chown -R $USER:$USER /opt/libdragon
-          REPO_URL="https://github.com(echo DragonMinded)/$(echo libdragon).git"
-          git clone -b preview "$REPO_URL" /tmp/libdragon
-
-          cd /tmp/libdragon/tools
+          cd libdragon-src/tools
           ./build-toolchain.sh
-          cd /tmp/libdragon
+          cd ..
           ./build.sh
+
+
 
       - name: 3D-model optimaliseren voor N64
         run: |
