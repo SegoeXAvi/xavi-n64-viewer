@@ -1,1 +1,158 @@
+name: Build Xavi N64 ROM
 
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-rom:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/dragonminded/libdragon:preview
+
+    steps:
+      - name: Repository ophalen
+        uses: actions/checkout@v4
+
+      - name: Python 3D-optimalisatie installeren
+        run: |
+          apt-get update && apt-get install -y python3 python3-pip
+          pip3 install --break-system-packages trimesh pillow numpy fast-simplification
+
+      - name: 3D-model optimaliseren voor N64
+        run: |
+          cat << 'EOF' > optimize.py
+          import trimesh
+          from PIL import Image
+
+          scene = trimesh.load("xavi_character_gxk51t.glb")
+          if isinstance(scene, trimesh.Scene):
+              meshes = []
+              for name, geom in scene.geometry.items():
+                  if hasattr(geom, 'visual') and hasattr(geom.visual, 'material'):
+                      mat = geom.visual.material
+                      if hasattr(mat, 'baseColorTexture') and mat.baseColorTexture is not None:
+                          mat.baseColorTexture = mat.baseColorTexture.convert("RGBA").resize((32, 32), Image.Resampling.LANCZOS)
+                  meshes.append(geom)
+              mesh = trimesh.util.concatenate(meshes)
+          else:
+              mesh = scene
+
+          mesh.apply_translation(-mesh.centroid)
+          scale = 2.5 / max(mesh.extents)
+          mesh.apply_scale(scale)
+
+          if len(mesh.faces) > 3500:
+              mesh = mesh.simplify_quadric_decimation(3500)
+
+          mesh.export("xavi_opt.glb")
+          EOF
+          python3 optimize.py
+
+      - name: N64 C-code en Makefile genereren
+        run: |
+          cat << 'EOF' > main.c
+          #include <libdragon.h>
+          #include <GL/gl.h>
+          #include <GL/glu.h>
+          #include <GL/gl_integration.h>
+          #include <stdlib.h>
+
+          static model64_t *xavi_model;
+          static float model_x = 0.0f, model_y = 0.0f, model_z = 0.0f;
+          static float cam_yaw = 0.0f, cam_pitch = 15.0f, cam_dist = 4.5f;
+
+          int main(void) {
+              display_init(RESOLUTION_320x240, DEPTH_16_BPP, 3, GAMMA_NONE, FILTERS_RESAMPLE);
+              rdpq_init();
+              gl_init();
+              dfs_init(DFS_DEFAULT_LOCATION);
+              joypad_init();
+
+              xavi_model = model64_load("rom:/xavi.model64");
+
+              glEnable(GL_DEPTH_TEST);
+              glEnable(GL_CULL_FACE);
+
+              while (1) {
+                  joypad_poll();
+                  joypad_inputs_t pad = joypad_get_inputs(JOYPAD_PORT_1);
+
+                  // C-knoppen verplaatsen het model
+                  if (pad.btn.c_left)  model_x -= 0.06f;
+                  if (pad.btn.c_right) model_x += 0.06f;
+                  if (pad.btn.c_up)    model_z -= 0.06f;
+                  if (pad.btn.c_down)  model_z += 0.06f;
+                  if (pad.btn.z)       model_y -= 0.06f;
+                  if (pad.btn.r)       model_y += 0.06f;
+
+                  // Joystick draait de camera
+                  if (abs(pad.stick_x) > 8) cam_yaw += pad.stick_x * 0.035f;
+                  if (abs(pad.stick_y) > 8) cam_pitch += pad.stick_y * 0.035f;
+                  if (cam_pitch > 85.0f) cam_pitch = 85.0f;
+                  if (cam_pitch < -85.0f) cam_pitch = -85.0f;
+
+                  surface_t *disp = display_get();
+                  surface_t zbuf = surface_alloc(FMT_RGBA16, disp->width, disp->height);
+                  rdpq_attach(disp, &zbuf);
+
+                  gl_context_begin();
+                  glClearColor(0.12f, 0.18f, 0.28f, 1.0f);
+                  glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+                  glMatrixMode(GL_PROJECTION);
+                  glLoadIdentity();
+                  gluPerspective(60.0f, (float)disp->width / (float)disp->height, 0.1f, 100.0f);
+
+                  glMatrixMode(GL_MODELVIEW);
+                  glLoadIdentity();
+                  glTranslatef(0.0f, 0.0f, -cam_dist);
+                  glRotatef(cam_pitch, 1.0f, 0.0f, 0.0f);
+                  glRotatef(cam_yaw, 0.0f, 1.0f, 0.0f);
+
+                  glPushMatrix();
+                  glTranslatef(model_x, model_y, model_z);
+                  model64_draw(xavi_model);
+                  glPopMatrix();
+
+                  gl_context_end();
+                  rdpq_detach_show();
+                  surface_free(&zbuf);
+              }
+          }
+          EOF
+
+          cat << 'EOF' > Makefile
+          BUILD_DIR = build
+          include $(N64_INST)/include/n64.mk
+
+          src = main.c
+          assets_conv = $(BUILD_DIR)/xavi.model64
+
+          all: xavi_viewer.z64
+
+          $(BUILD_DIR)/xavi.model64: xavi_opt.glb
+          	@mkdir -p $(dir $@)
+          	$(N64_MKMODEL) -o $@ $<
+
+          $(BUILD_DIR)/xavi_viewer.dfs: $(assets_conv)
+          $(BUILD_DIR)/xavi_viewer.elf: $(src:%.c=$(BUILD_DIR)/%.o)
+
+          xavi_viewer.z64: N64_ROM_TITLE = "Xavi 3D Viewer"
+          xavi_viewer.z64: $(BUILD_DIR)/xavi_viewer.dfs
+
+          clean:
+          	rm -rf $(BUILD_DIR) xavi_viewer.z64
+
+          -include $(wildcard $(BUILD_DIR)/*.d)
+          .PHONY: all clean
+          EOF
+
+      - name: ROM compileren
+        run: make -j$(nproc)
+
+      - name: Kant-en-klare N64 ROM uploaden
+        uses: actions/upload-artifact@v4
+        with:
+          name: xavi_viewer-n64-rom
+          path: xavi_viewer.z64
