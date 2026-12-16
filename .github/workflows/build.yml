@@ -153,11 +153,11 @@ jobs:
           include $(N64_INST)/include/n64.mk
 
           src = main.c
-          assets_conv = $(BUILD_DIR)/xavi.model64
+          assets_conv = filesystem/xavi.model64
 
           all: xavi_viewer.z64
 
-          $(BUILD_DIR)/xavi.model64: xavi.glb
+          filesystem/xavi.model64: xavi.glb
           	@mkdir -p $(dir $@)
           	$(N64_MKMODEL) -o $(dir $@) $<
 
@@ -168,7 +168,7 @@ jobs:
           xavi_viewer.z64: $(BUILD_DIR)/xavi_viewer.dfs
 
           clean:
-          	rm -rf $(BUILD_DIR) xavi_viewer.z64
+          	rm -rf $(BUILD_DIR) filesystem xavi_viewer.z64
 
           -include $(wildcard $(BUILD_DIR)/*.d)
           .PHONY: all clean
