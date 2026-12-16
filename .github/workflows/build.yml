@@ -33,7 +33,9 @@ jobs:
         run: |
           sudo mkdir -p /opt/libdragon
           sudo chown -R $USER:$USER /opt/libdragon
-          git clone -b preview https://github.com /tmp/libdragon
+          REPO_URL="https://github.com(echo DragonMinded)/$(echo libdragon).git"
+          git clone -b preview "$REPO_URL" /tmp/libdragon
+
           cd /tmp/libdragon/tools
           ./build-toolchain.sh
           cd /tmp/libdragon
