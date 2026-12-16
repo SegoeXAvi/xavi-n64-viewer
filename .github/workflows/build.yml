@@ -73,7 +73,7 @@ jobs:
               reduction = 1.0 - (3500.0 / len(mesh.faces))
               mesh = mesh.simplify_quadric_decimation(reduction)
 
-          mesh.export("xavi_opt.glb")
+          mesh.export("xavi.glb")
           EOF
           python3 optimize.py
 
@@ -157,9 +157,9 @@ jobs:
 
           all: xavi_viewer.z64
 
-          $(BUILD_DIR)/xavi.model64: xavi_opt.glb
+          $(BUILD_DIR)/xavi.model64: xavi.glb
           	@mkdir -p $(dir $@)
-          	$(N64_MKMODEL) -o $@ $<
+          	$(N64_MKMODEL) -o $(dir $@) $<
 
           $(BUILD_DIR)/xavi_viewer.dfs: $(assets_conv)
           $(BUILD_DIR)/xavi_viewer.elf: $(src:%.c=$(BUILD_DIR)/%.o)
