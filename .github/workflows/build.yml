@@ -77,7 +77,7 @@ jobs:
           EOF
           python3 optimize.py
 
-      - name: N64 C-code en Makefile genereren
+      - name: N64 C-code genereren
         run: |
           cat << 'EOF' > main.c
           #include <libdragon.h>
@@ -117,7 +117,39 @@ jobs:
                   if (abs(pad.stick_x) > 8) cam_yaw += pad.stick_x * 0.035f;
                   if (abs(pad.stick_y) > 8) cam_pitch += pad.stick_y * 0.035f;
                   if (cam_pitch > 85.0f) cam_pitch = 85.0f;
-                  if (cam_pitch  Makefile
+                  if (-85.0f > cam_pitch) cam_pitch = -85.0f;
+
+                  surface_t *disp = display_get();
+                  rdpq_attach(disp, &zbuf);
+
+                  gl_context_begin();
+                  glClearColor(0.15f, 0.25f, 0.45f, 1.0f);
+                  glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+                  glMatrixMode(GL_PROJECTION);
+                  glLoadIdentity();
+                  gluPerspective(60.0f, 320.0f / 240.0f, 0.1f, 100.0f);
+
+                  glMatrixMode(GL_MODELVIEW);
+                  glLoadIdentity();
+                  glTranslatef(0.0f, 0.0f, -cam_dist);
+                  glRotatef(cam_pitch, 1.0f, 0.0f, 0.0f);
+                  glRotatef(cam_yaw, 0.0f, 1.0f, 0.0f);
+
+                  glPushMatrix();
+                  glTranslatef(model_x, model_y, model_z);
+                  model64_draw(xavi_model);
+                  glPopMatrix();
+
+                  gl_context_end();
+                  rdpq_detach_show();
+              }
+          }
+          EOF
+
+      - name: Makefile genereren
+        run: |
+          cat << 'EOF' > Makefile
           BUILD_DIR = build
           include $(N64_INST)/include/n64.mk
 
